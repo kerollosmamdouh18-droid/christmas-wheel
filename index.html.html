@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Secret Santa Wheel</title>
+<style>
+  :root { color-scheme: dark; --gold:#ffd54f; --ink:#ffffff; --card:#10294a; --line:#2f5a8a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { min-height: 100vh; background: linear-gradient(#0b1d3a, #143a5e 70%, #1d4b73); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+    display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+  .snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+  .snow i { position: absolute; top: -10px; border-radius: 50%; background: #fff; opacity: .75; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(110vh); } }
+  main { position: relative; z-index: 1; width: 100%; max-width: 440px; text-align: center; }
+  h1 { margin: 8px 0 4px; font-size: 27px; color: var(--gold); text-wrap: balance; }
+  p.sub { margin: 0 0 18px; opacity: .85; font-size: 15px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; text-align: left; }
+  label { display: block; font-size: 14px; margin: 10px 0 6px; opacity: .85; }
+  select, input { width: 100%; padding: 13px; border-radius: 12px; border: 2px solid #3a6a9e; background: #0b1d3a; color: #fff; font-size: 17px; }
+  input { text-align: center; letter-spacing: 4px; text-transform: uppercase; }
+  button { width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 12px; background: var(--gold); color: #2a1f00; font-size: 18px; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; border: 2px solid var(--gold); color: var(--gold); font-size: 15px; padding: 10px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .err { color: #ff9a9a; text-align: center; min-height: 22px; margin-top: 10px; font-size: 15px; }
+  .wheelWrap { position: relative; width: min(88vw, 380px); margin: 10px auto; }
+  canvas { width: 100%; height: auto; display: block; }
+  .pointer { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); width: 0; height: 0;
+    border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 28px solid var(--gold);
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); z-index: 2; }
+  .now { font-size: 15px; opacity: .9; min-height: 22px; }
+  #result .lbl { opacity: .85; font-size: 16px; margin-top: 8px; }
+  #result .nm { font-size: 46px; font-weight: 800; color: var(--gold); margin: 4px 0 2px; }
+  .treeNote { font-size: 15px; opacity: .9; margin: 4px 0 8px; min-height: 22px; }
+  .treeWrap { width: 100%; max-width: 420px; margin: 0 auto; }
+  .treeWrap svg { width: 100%; height: auto; display: block; }
+  .count { font-size: 17px; color: var(--gold); margin: 6px 0; }
+  .foot { font-size: 14px; opacity: .8; margin-top: 10px; }
+  .pulse { animation: pulse 1.2s ease-in-out 3; transform-box: fill-box; transform-origin: center; }
+  @keyframes pulse { 50% { transform: scale(1.18); } }
+  .tw { animation: tw 1.6s ease-in-out infinite; }
+  @keyframes tw { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .snow { display: none; } .pulse, .tw { animation: none; } }
+</style>
+</head>
+<body>
+<div class="snow" id="snow" aria-hidden="true"></div>
+<main>
+  <h1>Secret Santa Wheel</h1>
+  <p class="sub">Spin the wheel and find out who you are buying a gift for.</p>
+
+  <section id="login" class="card">
+    <label for="who">Pick your name</label>
+    <select id="who"></select>
+    <label for="code">Enter your code</label>
+    <input id="code" maxlength="10" autocomplete="off" autocapitalize="characters" placeholder="------">
+    <button id="go">Spin the wheel</button>
+    <div class="err" id="err" role="alert"></div>
+    <button class="ghost" id="seeTree">See the Christmas tree</button>
+  </section>
+
+  <section id="stage" hidden>
+    <div class="wheelWrap">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="760" height="760" aria-label="Wheel of fortune"></canvas>
+    </div>
+    <div class="now" id="now"></div>
+    <div id="result" hidden>
+      <div class="lbl">Your lucky name is</div>
+      <div class="nm" id="nm"></div>
+      <button id="hang">Hang it on the tree</button>
+      <div class="err" id="err2" role="alert"></div>
+      <button class="ghost" id="again">Play the greeting again</button>
+    </div>
+  </section>
+
+  <section id="treeView" hidden>
+    <h2 style="margin:6px 0;color:var(--gold)">Our Christmas Tree</h2>
+    <div class="treeNote" id="treeNote"></div>
+    <div class="treeWrap" id="tree"></div>
+    <div class="count" id="count"></div>
+    <div class="foot" id="demo" hidden>Demo mode: the tree is saved only on this device.</div>
+    <div class="foot">Open this page again on December 18 to see the full tree.</div>
+    <button class="ghost" id="back">Back</button>
+  </section>
+</main>
+
+<script>
+var DB_URL = "https://kerollos-mamdouh-default-rtdb.firebaseio.com";
+var DATA = {"Ramez":{"s":"/ZgTR6566oABxjI/Dq4HKQ==","i":"gj7nu0oI29VhtqXw","c":"aw5lsdCTB5SpqcJBUordvkbhUHoL"},"Koko":{"s":"+10j9CU+rrv9PYazUUtHDQ==","i":"Xej/QcudvUJPo7Zz","c":"IWqtvGvRJKY52B3rAeywYRd/pRo="},"Fady":{"s":"iSHgztiB5gEp7Kyqb6WBGw==","i":"IRCqvQlXDwMzAjkM","c":"jXmcJXLuwIV78atY7n2ZJyzmhrc="},"Maged":{"s":"HJoAe+8hK4REGQt3vrwjfA==","i":"cAVjIQvukm1+xnNi","c":"WJ2yRfp2HLnKRRzc07KkbQlGL4o="},"Nana":{"s":"6Wi8Ru/2Dvl99BBLkeD2/Q==","i":"HHSyAxgl1YartRrG","c":"YKEPqN65C0ZXb1A64H/s2FHt6qxN/A=="},"Marina":{"s":"DOug+m9/pwoIdoMWjy0DZQ==","i":"sgex7UG/hdVycdk5","c":"V2pSQL3FpVxlKewHLbQvNfeyRJuF"},"Menra":{"s":"ut6izUeNWOmH867MZ6bueg==","i":"hlBhuNtlD8bL5OFa","c":"Ztjg/tnl3poPtzdRiuiH+XRf9Cs="},"Sara":{"s":"sDneOwLtKgJRAwOTfsyRFg==","i":"rWqKND5Kc6ExflBK","c":"acxKtfvyoq9fhndnYIWokLE5H7k="},"Felo":{"s":"AkSUgPD5dgCDyV8YVMz6Qw==","i":"GxNA3kxBZX1gIR6a","c":"pA5DeDQ1YhElsxmSuixgmGMY7TF5"}};
+var NAMES = ["Ramez","Koko","Fady","Maged","Nana","Marina","Menra","Sara","Felo"];
+var ITER = 120000;
+var WISHES = [
+  "Happy New Year! May this year bring you joy, laughter and a lot of luck.",
+  "Merry Christmas and a happy New Year! Here is to a bright start.",
+  "Wishing you a New Year full of good surprises. Enjoy your gift shopping!",
+  "Happy New Year! May all your wishes come true."
+];
+var COLORS = ["#c62828","#2e7d32","#b8860b","#1565c0","#ad1457","#00796b","#6a1b9a","#d84315","#558b2f"];
+var BALLS = ["#ff5252","#ffd740","#40c4ff","#e040fb","#69f0ae","#ff9100","#ff80ab","#b2ff59","#18ffff"];
+
+function $(id){ return document.getElementById(id); }
+function b64(s){ var b=atob(s), a=new Uint8Array(b.length); for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i); return a; }
+
+(function(){
+  var s=$("snow");
+  for(var i=0;i<28;i++){
+    var d=document.createElement("i"), z=3+Math.random()*4;
+    d.style.left=(Math.random()*100)+"%"; d.style.width=d.style.height=z+"px";
+    d.style.animationDuration=(7+Math.random()*9)+"s"; d.style.animationDelay=(-Math.random()*12)+"s";
+    s.appendChild(d);
+  }
+})();
+
+function decrypt(name, code){
+  var d = DATA[name], enc = new TextEncoder();
+  return crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"])
+    .then(function(km){
+      return crypto.subtle.deriveKey({name:"PBKDF2", salt:b64(d.s), iterations:ITER, hash:"SHA-256"},
+        km, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    })
+    .then(function(key){ return crypto.subtle.decrypt({name:"AES-GCM", iv:b64(d.i)}, key, b64(d.c)); })
+    .then(function(buf){ return new TextDecoder().decode(buf); });
+}
+
+function demoGet(k){ try{ return JSON.parse(localStorage.getItem("ny_demo_"+k)||"{}"); }catch(e){ return {}; } }
+function demoSet(k,o){ try{ localStorage.setItem("ny_demo_"+k, JSON.stringify(o)); }catch(e){} }
+function dbGetAll(path){
+  if(!DB_URL) return Promise.resolve(demoGet(path));
+  return fetch(DB_URL+"/"+path+".json").then(function(r){
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  }).then(function(v){ return v||{}; });
+}
+function dbMark(path, name){
+  if(!DB_URL){ var o=demoGet(path); o[name]=true; demoSet(path,o); return Promise.resolve(); }
+  return fetch(DB_URL+"/"+path+"/"+encodeURIComponent(name)+".json",
+    {method:"PUT", headers:{"Content-Type":"application/json"}, body:"true"})
+    .then(function(r){ if(!r.ok) throw new Error("http "+r.status); });
+}
+
+var who=$("who");
+NAMES.forEach(function(n){ var o=document.createElement("option"); o.value=n; o.textContent=n; who.appendChild(o); });
+$("demo").hidden = !!DB_URL;
+
+var actx=null;
+function unlockAudio(){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    if(!actx) actx=new AC();
+    if(actx.state==="suspended") actx.resume();
+  }catch(e){}
+}
+var BEAT=0.36;
+var SONG=[[293.66,1],[392,1],[392,.5],[440,.5],[392,.5],[369.99,.5],[329.63,1],[329.63,1],[329.63,1],
+  [440,1],[440,.5],[493.88,.5],[440,.5],[392,.5],[369.99,1],[293.66,1],[293.66,1],
+  [493.88,1],[493.88,.5],[523.25,.5],[493.88,.5],[440,.5],[392,1],[329.63,1],[293.66,.5],[293.66,.5],
+  [329.63,1],[440,1],[369.99,1],[392,2]];
+var SONG_LEN=SONG.reduce(function(s,n){return s+n[1];},0)*BEAT;
+function playSong(){
+  if(!actx) return;
+  try{
+    var t=actx.currentTime+0.15, master=actx.createGain();
+    master.gain.value=0.45; master.connect(actx.destination);
+    SONG.forEach(function(n){
+      var dur=n[1]*BEAT;
+      [[1,0.5,"triangle"],[2,0.18,"sine"],[3,0.06,"sine"]].forEach(function(h){
+        var o=actx.createOscillator(), g=actx.createGain();
+        o.type=h[2]; o.frequency.value=n[0]*h[0];
+        g.gain.setValueAtTime(0.0001,t);
+        g.gain.linearRampToValueAtTime(h[1],t+0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001,t+Math.max(dur*0.95,0.25));
+        o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.05);
+      });
+      t+=dur;
+    });
+  }catch(e){}
+}
+function speak(){
+  try{
+    if(!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(WISHES[Math.floor(Math.random()*WISHES.length)]);
+    u.lang="en-US"; u.rate=0.95;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+var cv=$("wheel"), ctx=cv.getContext("2d");
+var N=NAMES.length, SEG=2*Math.PI/N, angle=0;
+function drawWheel(){
+  var W=cv.width, C=W/2, R=C-8;
+  ctx.clearRect(0,0,W,W);
+  ctx.save(); ctx.translate(C,C); ctx.rotate(angle);
+  for(var i=0;i<N;i++){
+    var a0=-Math.PI/2+i*SEG, a1=a0+SEG;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,R,a0,a1); ctx.closePath();
+    ctx.fillStyle=COLORS[i%COLORS.length]; ctx.fill();
+    ctx.strokeStyle="#fff"; ctx.lineWidth=4; ctx.stroke();
+    ctx.save(); ctx.rotate(a0+SEG/2); ctx.textAlign="right"; ctx.fillStyle="#fff";
+    ctx.font="bold 44px system-ui,sans-serif"; ctx.fillText(NAMES[i],R-24,15); ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(0,0,34,0,2*Math.PI); ctx.fillStyle="#ffd54f"; ctx.fill();
+  ctx.strokeStyle="#fff"; ctx.lineWidth=5; ctx.stroke();
+  ctx.restore();
+}
+
+var SLOTS=[[152,104],[208,104],[128,190],[180,190],[232,190],[100,300],[153,300],[207,300],[260,300]];
+var SLOT_OF=[4,0,7,2,8,5,1,6,3];
+function renderTree(orn, hi){
+  var s='<svg viewBox="0 0 360 440" role="img" aria-label="Christmas tree with hanging names">';
+  s+='<ellipse cx="180" cy="418" rx="150" ry="14" fill="#e8f1fa" opacity=".9"/>';
+  s+='<rect x="165" y="360" width="30" height="52" fill="#6d4c2f"/>';
+  s+='<polygon points="180,170 30,360 330,360" fill="#1b6b3a"/>';
+  s+='<polygon points="180,95 70,235 290,235" fill="#228b4a"/>';
+  s+='<polygon points="180,38 108,140 252,140" fill="#2aa05a"/>';
+  s+='<polygon points="180,12 186,28 203,28 190,38 195,54 180,44 165,54 170,38 157,28 174,28" fill="#ffd54f"/>';
+  var L=[[150,70],[205,95],[120,130],[235,160],[90,215],[270,250],[60,300],[300,330],[130,250],[220,215],[160,160],[200,335],[110,345]];
+  L.forEach(function(p,i){ s+='<circle class="tw" style="animation-delay:'+(i*0.18)+'s" cx="'+p[0]+'" cy="'+p[1]+'" r="3.5" fill="#fff59d"/>'; });
+  var hung=0;
+  NAMES.forEach(function(n,i){
+    var p=SLOTS[SLOT_OF[i]], x=p[0], y=p[1];
+    if(orn[n]){
+      hung++;
+      var w=Math.max(46,n.length*8+14);
+      s+='<g'+(hi===n?' class="pulse"':'')+'>';
+      s+='<rect x="'+(x-2)+'" y="'+(y-14)+'" width="4" height="5" fill="#ffd54f"/>';
+      s+='<circle cx="'+x+'" cy="'+y+'" r="10" fill="'+BALLS[i]+'" stroke="#fff" stroke-width="1.5"/>';
+      s+='<rect x="'+(x-w/2)+'" y="'+(y+14)+'" width="'+w+'" height="19" rx="4" fill="#fff8e1"/>';
+      s+='<text x="'+x+'" y="'+(y+28)+'" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2a00" font-family="system-ui,sans-serif">'+n+'</text>';
+      s+='</g>';
+    } else {
+      s+='<circle cx="'+x+'" cy="'+y+'" r="10" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.5" stroke-dasharray="3 3"/>';
+      s+='<text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" font-size="12" fill="#fff" fill-opacity=".6" font-family="system-ui,sans-serif">?</text>';
+    }
+  });
+  s+='</svg>';
+  $("tree").innerHTML=s;
+  $("count").textContent=hung+" of "+NAMES.length+" names hung";
+}
+
+function show(id){ ["login","stage","treeView"].forEach(function(x){ $(x).hidden = x!==id; }); }
+function showTree(note, hi){
+  $("treeNote").textContent = note || "";
+  show("treeView");
+  return dbGetAll("ornaments").then(function(o){ renderTree(o, hi); })
+    .catch(function(){ $("treeNote").textContent="Could not load the tree. Check your connection and try again."; renderTree({}, null); });
+}
+
+function spinTo(target, done){
+  var idx=NAMES.indexOf(target);
+  var jitter=(Math.random()-0.5)*SEG*0.6;
+  var finalAngle=-((idx+0.5)*SEG)+jitter;
+  var end=finalAngle-6*2*Math.PI, start=0;
+  var t0=performance.now(), dur=(SONG_LEN+0.8)*1000;
+  (function step(now){
+    var p=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-p,3);
+    angle=start+(end-start)*e; drawWheel();
+    if(p<1) requestAnimationFrame(step); else done();
+  })(t0);
+}
+
+var pending=null;
+$("go").onclick=function(){
+  var name=who.value, code=$("code").value.trim().toUpperCase(), err=$("err"), btn=this;
+  err.textContent="";
+  if(!code){ err.textContent="Enter your code first."; return; }
+  if(!(window.crypto&&crypto.subtle)){ err.textContent="Please open this page from a secure (https) link."; return; }
+  unlockAudio();
+  btn.disabled=true;
+  decrypt(name, code).then(function(target){
+    return dbGetAll("done").then(function(done){
+      if(done[name]){
+        btn.disabled=false;
+        return showTree("You already hung your name on the tree. See you on December 18!", target);
+      }
+      pending={name:name, target:target};
+      show("stage"); $("result").hidden=true; $("err2").textContent="";
+      $("now").textContent="Now playing: We Wish You a Merry Christmas";
+      drawWheel(); playSong();
+      spinTo(target, function(){
+        $("now").textContent="";
+        $("nm").textContent=target; $("result").hidden=false; speak();
+        btn.disabled=false;
+      });
+    });
+  }).catch(function(e){
+    btn.disabled=false;
+    if(e && /http|fetch|Failed|Network/i.test(String(e.message||e))) err.textContent="Could not reach the server. Check your connection.";
+    else err.textContent="Wrong code for this name.";
+  });
+};
+
+$("hang").onclick=function(){
+  if(!pending) return;
+  var btn=this; btn.disabled=true; $("err2").textContent="";
+  dbMark("ornaments", pending.target).then(function(){ return dbMark("done", pending.name); })
+    .then(function(){
+      var t=pending.target; pending=null;
+      return showTree("Your name is on the tree. See you on December 18!", t);
+    })
+    .catch(function(){ btn.disabled=false; $("err2").textContent="Could not save. Check your connection and tap again."; });
+};
+$("again").onclick=speak;
+$("seeTree").onclick=function(){ showTree("", null); };
+$("back").onclick=function(){ $("code").value=""; show("login"); };
+drawWheel();
+</script>
+</body>
+</html>
