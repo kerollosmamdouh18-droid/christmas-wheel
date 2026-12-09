@@ -93,7 +93,7 @@
 
 <script>
 var DB_URL = "https://kerollos-mamdouh-default-rtdb.firebaseio.com";
-var DATA = {"Ramez":{"s":"/ZgTR6566oABxjI/Dq4HKQ==","i":"gj7nu0oI29VhtqXw","c":"aw5lsdCTB5SpqcJBUordvkbhUHoL"},"Koko":{"s":"+10j9CU+rrv9PYazUUtHDQ==","i":"Xej/QcudvUJPo7Zz","c":"IWqtvGvRJKY52B3rAeywYRd/pRo="},"Fady":{"s":"iSHgztiB5gEp7Kyqb6WBGw==","i":"IRCqvQlXDwMzAjkM","c":"jXmcJXLuwIV78atY7n2ZJyzmhrc="},"Maged":{"s":"HJoAe+8hK4REGQt3vrwjfA==","i":"cAVjIQvukm1+xnNi","c":"WJ2yRfp2HLnKRRzc07KkbQlGL4o="},"Nana":{"s":"6Wi8Ru/2Dvl99BBLkeD2/Q==","i":"HHSyAxgl1YartRrG","c":"YKEPqN65C0ZXb1A64H/s2FHt6qxN/A=="},"Marina":{"s":"DOug+m9/pwoIdoMWjy0DZQ==","i":"sgex7UG/hdVycdk5","c":"V2pSQL3FpVxlKewHLbQvNfeyRJuF"},"Menra":{"s":"ut6izUeNWOmH867MZ6bueg==","i":"hlBhuNtlD8bL5OFa","c":"Ztjg/tnl3poPtzdRiuiH+XRf9Cs="},"Sara":{"s":"sDneOwLtKgJRAwOTfsyRFg==","i":"rWqKND5Kc6ExflBK","c":"acxKtfvyoq9fhndnYIWokLE5H7k="},"Felo":{"s":"AkSUgPD5dgCDyV8YVMz6Qw==","i":"GxNA3kxBZX1gIR6a","c":"pA5DeDQ1YhElsxmSuixgmGMY7TF5"}};
+var DATA = {"Ramez":{"s":"FXJB86TYXvaBT03ENBg7TQ==","i":"Q7LARyY1aopJc8sy","c":"wHh7mQ+MJHAO68Uno+hBhK5wLB7v9w=="},"Koko":{"s":"lXV6uDdL83glk/Lpscqerw==","i":"VIJcov/LNnhDTWTb","c":"zWYM4ljfhPmr3kGbz0nLdhp3yVc="},"Fady":{"s":"c2wB7OU0/OemxwuTql/o3A==","i":"l4ZYPCFgMX6B+rpF","c":"5QsYa0Yxra0rJjX+mv4sP2VC0ZQ="},"Maged":{"s":"OTlEoMHIvlcosu2kxc09AQ==","i":"SfpMt6lJgon56979","c":"KIXimhzJ80Ncxt//7S+MnUGcr6nJ"},"Nana":{"s":"uTCxy/aNJwzPNGlJ1QhU8g==","i":"iJXhGhiEQTIgJXBC","c":"TqBEktIdJBaJnogkfU+JUHmWIAVI"},"Marina":{"s":"8Smn3J3EoymiwDIOgXPX8Q==","i":"2vgTCBeAU/W1KjdG","c":"6bYZish0HqIY7m4cpJbzwxP3OeE="},"Menra":{"s":"s9C9A8CF0ANV8C7IJHQ36A==","i":"dXUrTv+DtlSffroE","c":"14hjYz8HBpS1bbdAyLkDf3c5k6E="},"Sara":{"s":"4PsUXEpHHN64/m6P5sMUjg==","i":"k6GdHSEcSJO8N7Jl","c":"wK/i9HOqpAN2aYl4B05uF7gw+D8="},"Felo":{"s":"AgSb2r8D6/EPxnNBWoTvAw==","i":"QzwwP0f8NQx9UMHx","c":"NH+eJHM+O2oQ5BUEQnA5ieLREPZS"}};
 var NAMES = ["Ramez","Koko","Fady","Maged","Nana","Marina","Menra","Sara","Felo"];
 var ITER = 120000;
 var WISHES = [
@@ -250,7 +250,7 @@ function showTree(note, hi){
   $("treeNote").textContent = note || "";
   show("treeView");
   return dbGetAll("ornaments").then(function(o){ renderTree(o, hi); })
-    .catch(function(){ $("treeNote").textContent="Could not load the tree. Check your connection and try again."; renderTree({}, null); });
+    .catch(function(e){ renderTree({}, null); $("count").textContent=""; $("treeNote").textContent="Could not load the tree ("+String((e&&e.message)||e)+"). Check your connection and try again."; });
 }
 
 function spinTo(target, done){
@@ -274,14 +274,18 @@ $("go").onclick=function(){
   if(!(window.crypto&&crypto.subtle)){ err.textContent="Please open this page from a secure (https) link."; return; }
   unlockAudio();
   btn.disabled=true;
-  decrypt(name, code).then(function(target){
-    return dbGetAll("done").then(function(done){
+  decrypt(name, code).then(function(target){ return {target:target}; }, function(){ return null; })
+  .then(function(res){
+    if(!res){ btn.disabled=false; err.textContent="Wrong code for this name."; return; }
+    var target=res.target, warn="";
+    return dbGetAll("done").catch(function(e){ warn=String((e&&e.message)||e); return {}; }).then(function(done){
       if(done[name]){
         btn.disabled=false;
         return showTree("You already hung your name on the tree. See you on December 18!", target);
       }
       pending={name:name, target:target};
-      show("stage"); $("result").hidden=true; $("err2").textContent="";
+      show("stage"); $("result").hidden=true;
+      $("err2").textContent = warn ? "Could not reach the shared tree ("+warn+"). You can still spin, but saving may fail." : "";
       $("now").textContent="Now playing: We Wish You a Merry Christmas";
       drawWheel(); playSong();
       spinTo(target, function(){
@@ -292,8 +296,7 @@ $("go").onclick=function(){
     });
   }).catch(function(e){
     btn.disabled=false;
-    if(e && /http|fetch|Failed|Network/i.test(String(e.message||e))) err.textContent="Could not reach the server. Check your connection.";
-    else err.textContent="Wrong code for this name.";
+    err.textContent="Something went wrong ("+String((e&&e.message)||e)+").";
   });
 };
 
@@ -305,7 +308,7 @@ $("hang").onclick=function(){
       var t=pending.target; pending=null;
       return showTree("Your name is on the tree. See you on December 18!", t);
     })
-    .catch(function(){ btn.disabled=false; $("err2").textContent="Could not save. Check your connection and tap again."; });
+    .catch(function(e){ btn.disabled=false; $("err2").textContent="Could not save ("+String((e&&e.message)||e)+"). Check your connection and tap again."; });
 };
 $("again").onclick=speak;
 $("seeTree").onclick=function(){ showTree("", null); };
